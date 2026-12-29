@@ -1595,3 +1595,325 @@ export async function clearDatabaseData(
   }
 }
 
+export interface ParsedBackupData {
+  products: Array<Record<string, unknown>>;
+  couriers: Array<Record<string, unknown>>;
+  waybillRanges: Array<Record<string, unknown>>;
+  customers: Array<Record<string, unknown>>;
+  storefrontSettings: Record<string, unknown> | null;
+}
+
+export function parseBackupPayload(rawJson: unknown): ParsedBackupData {
+  if (Array.isArray(rawJson)) {
+    return {
+      products: rawJson.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object'),
+      couriers: [],
+      waybillRanges: [],
+      customers: [],
+      storefrontSettings: null,
+    };
+  }
+  if (!rawJson || typeof rawJson !== 'object') {
+    throw new Error('Invalid JSON backup format.');
+  }
+  const root = rawJson as Record<string, unknown>;
+  const data = root.data && typeof root.data === 'object' ? (root.data as Record<string, unknown>) : root;
+  const toArray = (v: unknown) =>
+    Array.isArray(v)
+      ? v.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+      : [];
+  const sf =
+    data.storefrontSettings && typeof data.storefrontSettings === 'object'
+      ? (data.storefrontSettings as Record<string, unknown>)
+      : null;
+  return {
+    products: toArray(data.products),
+    couriers: toArray(data.couriers),
+    waybillRanges: toArray(data.waybillRanges),
+    customers: toArray(data.customers),
+    storefrontSettings: sf,
+  };
+}
+
+export interface BackupImportOptions {
+  products: boolean;
+  couriers: boolean;
+  waybillRanges: boolean;
+  customers: boolean;
+  storefrontSettings: boolean;
+}
+
+export interface BackupImportSummary {
+  productsAdded: number;
+  productsSkipped: number;
+  couriersAdded: number;
+  couriersSkipped: number;
+  rangesAdded: number;
+  rangesSkipped: number;
+  customersAdded: number;
+  storefrontUpdated: boolean;
+}
+
+export async function importFromBackupJson(
+  rawJson: unknown,
+  options: BackupImportOptions
+): Promise<BackupImportSummary> {
+  const parsed = parseBackupPayload(rawJson);
+  const summary: BackupImportSummary = {
+    productsAdded: 0,
+    productsSkipped: 0,
+    couriersAdded: 0,
+    couriersSkipped: 0,
+    rangesAdded: 0,
+    rangesSkipped: 0,
+    customersAdded: 0,
+    storefrontUpdated: false,
+  };
+
+  try {
+    const isValidDocId = (id: unknown): id is string =>
+      typeof id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(id);
+
+    // ---------- Products ----------
+    if (options.products && parsed.products.length > 0) {
+      const existingSnap = await getDocs(collection(db, 'products'));
+      const existingIds = new Set<string>();
+      const existingNames = new Set<string>();
+      const existingSkus = new Set<string>();
+      existingSnap.docs.forEach((d) => {
+        existingIds.add(d.id);
+        const data = d.data() as { name?: string; sku?: string };
+        if (data.name) existingNames.add(data.name.trim().toLowerCase());
+        if (data.sku) existingSkus.add(data.sku.trim().toLowerCase());
+      });
+
+      const toCreate: Array<{ refId: string | null; docData: Record<string, unknown>; cost: number }> = [];
+      for (const raw of parsed.products) {
+        const name = String(raw.name || '').trim().slice(0, 120);
+        if (name.length < 2) {
+          summary.productsSkipped += 1;
+          continue;
+        }
+        const sku = String(raw.sku || '').trim().slice(0, 40);
+        const nameKey = name.toLowerCase();
+        const skuKey = sku.toLowerCase();
+        const rawId = isValidDocId(raw.id) ? raw.id : null;
+
+        if ((rawId && existingIds.has(rawId)) || existingNames.has(nameKey) || (skuKey && existingSkus.has(skuKey))) {
+          summary.productsSkipped += 1;
+          continue;
+        }
+
+        const categoryRaw = String(raw.category || 'Handbags').trim().slice(0, 60);
+        const category = categoryRaw.length >= 2 ? categoryRaw : 'Handbags';
+        const rawSlug = slugify(String(raw.slug || name)).slice(0, 140);
+        const slug = rawSlug.length >= 2 ? rawSlug : 'bag-item';
+
+        const images = Array.isArray(raw.images)
+          ? raw.images.map((u) => normalizeStoredUrl(String(u || ''))).filter(Boolean).slice(0, 3)
+          : [];
+
+        const rawVariants = Array.isArray(raw.colorVariants) ? raw.colorVariants : [];
+        const colorVariants: ProductColorVariant[] = rawVariants
+          .map((v) => {
+            if (!v || typeof v !== 'object') return null;
+            const vr = v as Record<string, unknown>;
+            const color = String(vr.color || '').trim().slice(0, 40);
+            if (!color) return null;
+            const image = vr.image ? normalizeStoredUrl(String(vr.image)) : '';
+            const hasStock = typeof vr.stock === 'number' && Number.isFinite(vr.stock);
+            const variant: ProductColorVariant = {
+              color,
+              image,
+              ...(hasStock ? { stock: Math.max(0, Math.min(100000, Math.floor(vr.stock as number))) } : {}),
+            };
+            return variant;
+          })
+          .filter((v): v is ProductColorVariant => v !== null)
+          .slice(0, 12);
+
+        const colors =
+          colorVariants.length > 0
+            ? colorVariants.map((v) => v.color).join(', ').slice(0, 160)
+            : String(raw.colors || '').trim().slice(0, 160);
+
+        const price = Math.max(0, Math.min(10000000, Number(raw.price) || 0));
+        const offerPrice = Math.max(0, Math.min(10000000, Number(raw.offerPrice) || 0));
+        const stock = Math.max(0, Math.min(1000000, Math.floor(Number(raw.stock) || 0)));
+        const lowStockThreshold = Math.max(
+          0,
+          Math.min(10000, Math.floor(Number(raw.lowStockThreshold ?? 3) || 3))
+        );
+        const cost = Math.max(0, Math.min(10000000, Number(raw.cost) || 0));
+
+        const docData: Record<string, unknown> = {
+          name,
+          slug,
+          category,
+          description: String(raw.description || '').trim().slice(0, 1500),
+          sku,
+          material: String(raw.material || '').trim().slice(0, 120),
+          dimensions: String(raw.dimensions || '').trim().slice(0, 120),
+          strapType: String(raw.strapType || '').trim().slice(0, 120),
+          colors,
+          ...(colorVariants.length > 0 ? { colorVariants } : {}),
+          capacity: String(raw.capacity || '').trim().slice(0, 160),
+          price,
+          offerPrice,
+          stock,
+          lowStockThreshold,
+          images,
+          active: raw.active !== false,
+          featured: Boolean(raw.featured),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+
+        if (rawId) existingIds.add(rawId);
+        existingNames.add(nameKey);
+        if (skuKey) existingSkus.add(skuKey);
+        toCreate.push({ refId: rawId, docData, cost });
+      }
+
+      const CHUNK = 150; // 2 writes per product => 300 ops (< 500 Firestore batch limit)
+      for (let i = 0; i < toCreate.length; i += CHUNK) {
+        const slice = toCreate.slice(i, i + CHUNK);
+        const batch = writeBatch(db);
+        for (const item of slice) {
+          const ref = item.refId ? doc(db, 'products', item.refId) : doc(collection(db, 'products'));
+          batch.set(ref, item.docData);
+          batch.set(doc(db, 'productCosts', ref.id), {
+            cost: item.cost,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await batch.commit();
+      }
+      summary.productsAdded = toCreate.length;
+    }
+
+    // ---------- Couriers ----------
+    if (options.couriers && parsed.couriers.length > 0) {
+      const existingSnap = await getDocs(collection(db, 'couriers'));
+      const existingNames = new Set(
+        existingSnap.docs.map((d) => String(d.data()?.name || '').trim().toLowerCase())
+      );
+      const batch = writeBatch(db);
+      let count = 0;
+      for (const raw of parsed.couriers) {
+        const name = String(raw.name || '').trim().slice(0, 80);
+        if (!name || existingNames.has(name.toLowerCase())) {
+          summary.couriersSkipped += 1;
+          continue;
+        }
+        existingNames.add(name.toLowerCase());
+        batch.set(doc(collection(db, 'couriers')), {
+          name,
+          phone: String(raw.phone || '').trim().slice(0, 30),
+          charge: Math.max(0, Math.min(500000, Number(raw.charge) || 0)),
+          createdAt: serverTimestamp(),
+        });
+        count += 1;
+      }
+      if (count > 0) await batch.commit();
+      summary.couriersAdded = count;
+    }
+
+    // ---------- Waybill Ranges ----------
+    if (options.waybillRanges && parsed.waybillRanges.length > 0) {
+      const existingSnap = await getDocs(collection(db, 'waybillRanges'));
+      const existingKeys = new Set(
+        existingSnap.docs.map(
+          (d) => `${String(d.data()?.startCode || '').trim().toUpperCase()}|${String(d.data()?.endCode || '').trim().toUpperCase()}`
+        )
+      );
+      const batch = writeBatch(db);
+      let count = 0;
+      for (const raw of parsed.waybillRanges) {
+        const label = String(raw.label || '').trim().slice(0, 80);
+        const startCode = String(raw.startCode || '').trim().slice(0, 40);
+        const endCode = String(raw.endCode || '').trim().slice(0, 40);
+        const key = `${startCode.toUpperCase()}|${endCode.toUpperCase()}`;
+        if (!label || !startCode || !endCode || existingKeys.has(key)) {
+          summary.rangesSkipped += 1;
+          continue;
+        }
+        existingKeys.add(key);
+        batch.set(doc(collection(db, 'waybillRanges')), {
+          label,
+          startCode,
+          endCode,
+          createdAt: serverTimestamp(),
+        });
+        count += 1;
+      }
+      if (count > 0) await batch.commit();
+      summary.rangesAdded = count;
+    }
+
+    // ---------- Customers ----------
+    if (options.customers && parsed.customers.length > 0) {
+      const validCustomers = parsed.customers
+        .map((raw) => {
+          const phone = normalizeSriLankaPhone(String(raw.phone || '')).slice(0, 20);
+          const key = phoneToKey(phone);
+          if (phone.length < 9 || !isValidDocId(key)) return null;
+          return {
+            key,
+            data: {
+              phone,
+              name: String(raw.name || '').trim().slice(0, 120),
+              address: String(raw.address || '').trim().slice(0, 400),
+              district: String(raw.district || '').trim().slice(0, 60),
+              city: String(raw.city || '').trim().slice(0, 80),
+              postalCode: String(raw.postalCode || '').trim().slice(0, 20),
+              orderCount: Math.max(0, Math.min(100000, Math.floor(Number(raw.orderCount) || 0))),
+              updatedAt: serverTimestamp(),
+            },
+          };
+        })
+        .filter((c): c is NonNullable<typeof c> => c !== null);
+
+      const CHUNK = 200;
+      for (let i = 0; i < validCustomers.length; i += CHUNK) {
+        const slice = validCustomers.slice(i, i + CHUNK);
+        const batch = writeBatch(db);
+        for (const c of slice) {
+          batch.set(doc(db, 'customers', c.key), c.data);
+        }
+        await batch.commit();
+      }
+      summary.customersAdded = validCustomers.length;
+    }
+
+    // ---------- Storefront Settings ----------
+    if (options.storefrontSettings && parsed.storefrontSettings) {
+      const s = parsed.storefrontSettings;
+      const rawFb = String(s.facebookUrl || '').trim();
+      const safeFb = rawFb.startsWith('https://') ? rawFb.slice(0, 250) : '';
+      const rawWa = String(s.whatsappNumber || '').replace(/\D/g, '').slice(0, 20);
+      if (rawWa.length >= 9) {
+        await setDoc(doc(db, 'settings', 'storefront'), {
+          shopName: String(s.shopName || 'MS Glowing').trim().slice(0, 80) || 'MS Glowing',
+          whatsappNumber: rawWa,
+          facebookUrl: safeFb,
+          deliveryNote: String(s.deliveryNote || '').trim().slice(0, 160),
+          defaultDeliveryFee: Math.max(0, Math.min(100000, Number(s.defaultDeliveryFee) || 0)),
+          showColorsAsCards: s.showColorsAsCards !== false,
+          updatedAt: serverTimestamp(),
+        });
+        summary.storefrontUpdated = true;
+      }
+    }
+
+    await logActivity(
+      'backup_import',
+      `Imported products:${summary.productsAdded} (skipped:${summary.productsSkipped}), couriers:${summary.couriersAdded}, ranges:${summary.rangesAdded}, customers:${summary.customersAdded}${summary.storefrontUpdated ? ', storefront settings' : ''}`
+    );
+    return summary;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'backup_import');
+  }
+}
+
+

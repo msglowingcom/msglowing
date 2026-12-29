@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Trash2, Plus, Download, MessageCircle, Pencil, Check, X, AlertTriangle, RefreshCw, Search, CreditCard } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Trash2, Plus, Download, Upload, MessageCircle, Pencil, Check, X, AlertTriangle, RefreshCw, Search, CreditCard } from 'lucide-react';
 import {
   ActivityLog,
   BillingSettings,
@@ -28,6 +28,9 @@ import {
   deleteCourier,
   deleteStaffRole,
   deleteWaybillRange,
+  importFromBackupJson,
+  parseBackupPayload,
+  ParsedBackupData,
   saveBillingSettings,
   saveOperationsSettings,
   saveStorefrontSettings,
@@ -235,6 +238,18 @@ export function SettingsAndTeamView({
   const [clearConfirmText, setClearConfirmText] = useState('');
   const [clearingDb, setClearingDb] = useState(false);
 
+  // Restore JSON backup state (Admin only)
+  const restoreInputRef = useRef<HTMLInputElement | null>(null);
+  const [pendingBackupRaw, setPendingBackupRaw] = useState<unknown | null>(null);
+  const [pendingBackupInfo, setPendingBackupInfo] = useState<ParsedBackupData | null>(null);
+  const [pendingBackupName, setPendingBackupName] = useState('');
+  const [restoreProducts, setRestoreProducts] = useState(true);
+  const [restoreCouriers, setRestoreCouriers] = useState(true);
+  const [restoreRanges, setRestoreRanges] = useState(true);
+  const [restoreCustomers, setRestoreCustomers] = useState(false);
+  const [restoreStorefront, setRestoreStorefront] = useState(false);
+  const [restoringBackup, setRestoringBackup] = useState(false);
+
   useEffect(() => {
     setSf(storefrontSettings);
   }, [storefrontSettings]);
@@ -414,6 +429,59 @@ export function SettingsAndTeamView({
     a.click();
     URL.revokeObjectURL(url);
     onNotify('Backup JSON downloaded.', 'success');
+  }
+
+  async function handleSelectRestoreFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const raw = JSON.parse(text) as unknown;
+      const info = parseBackupPayload(raw);
+      setPendingBackupRaw(raw);
+      setPendingBackupInfo(info);
+      setPendingBackupName(file.name);
+      setRestoreProducts(info.products.length > 0);
+      setRestoreCouriers(info.couriers.length > 0);
+      setRestoreRanges(info.waybillRanges.length > 0);
+      setRestoreCustomers(false);
+      setRestoreStorefront(false);
+    } catch {
+      onNotify('Invalid JSON file. Select a backup downloaded from MS Glowing.', 'error');
+    }
+  }
+
+  async function handleConfirmRestoreBackup() {
+    if (!pendingBackupRaw) return;
+    setRestoringBackup(true);
+    try {
+      const res = await importFromBackupJson(pendingBackupRaw, {
+        products: restoreProducts,
+        couriers: restoreCouriers,
+        waybillRanges: restoreRanges,
+        customers: restoreCustomers,
+        storefrontSettings: restoreStorefront,
+      });
+      setPendingBackupRaw(null);
+      setPendingBackupInfo(null);
+      setPendingBackupName('');
+      await onRefresh();
+      const parts: string[] = [];
+      if (restoreProducts) parts.push(`${res.productsAdded} product(s)`);
+      if (restoreCouriers) parts.push(`${res.couriersAdded} courier(s)`);
+      if (restoreRanges) parts.push(`${res.rangesAdded} range(s)`);
+      if (restoreCustomers) parts.push(`${res.customersAdded} customer(s)`);
+      if (res.storefrontUpdated) parts.push('storefront settings');
+      onNotify(
+        `Restored ${parts.join(', ') || 'nothing'}.${res.productsSkipped > 0 ? ` (${res.productsSkipped} duplicate product(s) skipped)` : ''}`,
+        'success'
+      );
+    } catch (error) {
+      onNotify(extractFriendlyErrorMessage(error), 'error');
+    } finally {
+      setRestoringBackup(false);
+    }
   }
 
   if (section === 'couriers') {
@@ -1036,15 +1104,135 @@ export function SettingsAndTeamView({
             Configure storefront contact info, default delivery fees, order numbering, and WhatsApp message templates.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleDownloadBackup}
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium border border-neutral-300 bg-white rounded-lg hover:bg-neutral-50 cursor-pointer whitespace-nowrap"
-        >
-          <Download className="w-4 h-4" />
-          <span>Download JSON Backup</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={restoreInputRef}
+            type="file"
+            accept="application/json,.json"
+            onChange={handleSelectRestoreFile}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => restoreInputRef.current?.click()}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium bg-neutral-900 text-white rounded-lg hover:bg-neutral-800 cursor-pointer whitespace-nowrap"
+          >
+            <Upload className="w-4 h-4" />
+            <span>Restore JSON Backup</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadBackup}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium border border-neutral-300 bg-white rounded-lg hover:bg-neutral-50 cursor-pointer whitespace-nowrap"
+          >
+            <Download className="w-4 h-4" />
+            <span>Download JSON Backup</span>
+          </button>
+        </div>
       </div>
+
+      {pendingBackupInfo && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-neutral-900">
+                Restore from {pendingBackupName}
+              </h3>
+              <p className="text-xs text-neutral-600 mt-0.5">
+                Choose what to import. Duplicate products, couriers, and waybill ranges are skipped automatically. Wholesale costs are not stored in JSON backups.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setPendingBackupRaw(null);
+                setPendingBackupInfo(null);
+                setPendingBackupName('');
+              }}
+              className="p-1 text-neutral-500 hover:text-neutral-900 cursor-pointer"
+              aria-label="Cancel restore"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+            <label className="flex items-center gap-2 bg-white border border-amber-200/80 rounded-lg px-3 py-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={restoreProducts}
+                disabled={pendingBackupInfo.products.length === 0}
+                onChange={(e) => setRestoreProducts(e.target.checked)}
+              />
+              <span>Products ({pendingBackupInfo.products.length})</span>
+            </label>
+            <label className="flex items-center gap-2 bg-white border border-amber-200/80 rounded-lg px-3 py-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={restoreCouriers}
+                disabled={pendingBackupInfo.couriers.length === 0}
+                onChange={(e) => setRestoreCouriers(e.target.checked)}
+              />
+              <span>Couriers ({pendingBackupInfo.couriers.length})</span>
+            </label>
+            <label className="flex items-center gap-2 bg-white border border-amber-200/80 rounded-lg px-3 py-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={restoreRanges}
+                disabled={pendingBackupInfo.waybillRanges.length === 0}
+                onChange={(e) => setRestoreRanges(e.target.checked)}
+              />
+              <span>Waybill Ranges ({pendingBackupInfo.waybillRanges.length})</span>
+            </label>
+            <label className="flex items-center gap-2 bg-white border border-amber-200/80 rounded-lg px-3 py-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={restoreCustomers}
+                disabled={pendingBackupInfo.customers.length === 0}
+                onChange={(e) => setRestoreCustomers(e.target.checked)}
+              />
+              <span>Customers ({pendingBackupInfo.customers.length})</span>
+            </label>
+            <label className="flex items-center gap-2 bg-white border border-amber-200/80 rounded-lg px-3 py-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={restoreStorefront}
+                disabled={!pendingBackupInfo.storefrontSettings}
+                onChange={(e) => setRestoreStorefront(e.target.checked)}
+              />
+              <span>Storefront Settings {pendingBackupInfo.storefrontSettings ? '(Available)' : '(None)'}</span>
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={
+                restoringBackup ||
+                (!restoreProducts &&
+                  !restoreCouriers &&
+                  !restoreRanges &&
+                  !restoreCustomers &&
+                  !restoreStorefront)
+              }
+              onClick={handleConfirmRestoreBackup}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-neutral-900 text-white text-xs font-medium rounded-lg hover:bg-neutral-800 disabled:opacity-50 cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>{restoringBackup ? 'Restoring...' : 'Import Selected Data'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPendingBackupRaw(null);
+                setPendingBackupInfo(null);
+                setPendingBackupName('');
+              }}
+              className="px-3.5 py-2 border border-neutral-300 bg-white text-neutral-700 text-xs font-medium rounded-lg hover:bg-neutral-50 cursor-pointer"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       <form onSubmit={handleSaveSettings} className="space-y-6">
         <div className="bg-white border border-neutral-200 rounded-xl p-6 space-y-4">

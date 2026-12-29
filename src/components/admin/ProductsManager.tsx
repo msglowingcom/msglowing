@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Plus, Pencil, Trash2, ShoppingBag, PackageCheck, Palette, Image as ImageIcon } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Plus, Pencil, Trash2, ShoppingBag, PackageCheck, Palette, Image as ImageIcon, Upload } from 'lucide-react';
 import { Product, ProductColorVariant } from '../../types';
 import {
   formatRs,
@@ -11,6 +11,8 @@ import {
 import {
   bulkUpdateStock,
   deleteProduct,
+  importFromBackupJson,
+  parseBackupPayload,
   saveProduct,
   seedStarterCatalog,
 } from '../../lib/firestoreService';
@@ -81,6 +83,8 @@ export function ProductsManager({
   const [stockEdits, setStockEdits] = useState<Record<string, number>>({});
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [seeding, setSeeding] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const hasVariantStock = colorVariants.some(
     (v) => v.color.trim().length > 0 && v.stock.trim() !== ''
@@ -300,6 +304,43 @@ export function ProductsManager({
     }
   }
 
+  async function handleImportJsonFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImporting(true);
+    try {
+      const text = await file.text();
+      const rawJson = JSON.parse(text) as unknown;
+      const parsed = parseBackupPayload(rawJson);
+      if (parsed.products.length === 0) {
+        onNotify('No products found inside that JSON file.', 'info');
+        return;
+      }
+      const res = await importFromBackupJson(rawJson, {
+        products: true,
+        couriers: false,
+        waybillRanges: false,
+        customers: false,
+        storefrontSettings: false,
+      });
+      await onRefresh();
+      onNotify(
+        `Imported ${res.productsAdded} product(s)${res.productsSkipped > 0 ? ` (${res.productsSkipped} duplicate/invalid skipped)` : ''}. Update wholesale costs if needed.`,
+        res.productsAdded > 0 ? 'success' : 'info'
+      );
+    } catch (error) {
+      onNotify(
+        error instanceof SyntaxError
+          ? 'Could not read that JSON file. Select a valid MS Glowing backup .json file.'
+          : extractFriendlyErrorMessage(error),
+        'error'
+      );
+    } finally {
+      setImporting(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -334,17 +375,35 @@ export function ProductsManager({
             </button>
           </div>
           {isAdmin && mode === 'catalog' && (
-            <button
-              type="button"
-              onClick={() => {
-                resetForm();
-                setShowForm((v) => !v);
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-neutral-900 text-white text-xs font-medium rounded-lg hover:bg-neutral-800 cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Product</span>
-            </button>
+            <>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept="application/json,.json"
+                onChange={handleImportJsonFile}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={importing}
+                onClick={() => importInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-neutral-300 bg-white text-neutral-800 text-xs font-medium rounded-lg hover:bg-neutral-50 disabled:opacity-55 cursor-pointer whitespace-nowrap"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>{importing ? 'Importing...' : 'Import JSON'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  resetForm();
+                  setShowForm((v) => !v);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-neutral-900 text-white text-xs font-medium rounded-lg hover:bg-neutral-800 cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Product</span>
+              </button>
+            </>
           )}
         </div>
       </div>

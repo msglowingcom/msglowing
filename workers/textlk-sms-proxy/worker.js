@@ -8,7 +8,7 @@
  * Required Environment Secrets / Variables in Cloudflare Worker Settings:
  *   - FIREBASE_WEB_API_KEY (Secret)  Your Firebase project's Web API key (for ID token verification)
  *   - ALLOWED_ORIGINS      (Text)    Comma-separated allowed site origins
- *                                    e.g. https://msglowing.com,https://oneclickshopyou-dotcom.github.io
+ *                                    e.g. https://msglowing.com,https://msglowingcom.github.io
  *   - ADMIN_EMAILS         (Text)    Comma-separated allowed admin/staff emails (lowercase)
  *
  * Text.lk SMS (optional if using SMS):
@@ -104,18 +104,29 @@ async function hasStaffOrAdminRoleInFirestore(idToken, email, env) {
 }
 
 async function verifyFirebaseUser(idToken, env) {
-  if (!env.FIREBASE_WEB_API_KEY) {
+  const apiKey = String(env.FIREBASE_WEB_API_KEY || '')
+    .trim()
+    .replace(/^['"]+|['"]+$/g, '');
+  if (!apiKey) {
     throw new Error('Server missing FIREBASE_WEB_API_KEY.');
   }
   const verifyUrl = `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(
-    env.FIREBASE_WEB_API_KEY
+    apiKey
   )}`;
   const res = await fetch(verifyUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ idToken }),
+    body: JSON.stringify({ idToken: String(idToken || '').trim() }),
   });
-  if (!res.ok) return { ok: false, reason: 'Invalid or expired login session.' };
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    const code =
+      (errBody && errBody.error && errBody.error.message) || `HTTP ${res.status}`;
+    return {
+      ok: false,
+      reason: `Invalid or expired login session (${code}). Check FIREBASE_WEB_API_KEY & Worker URL.`,
+    };
+  }
   const data = await res.json();
   const user = data && Array.isArray(data.users) ? data.users[0] : null;
   if (!user || !user.email || !user.emailVerified) {
