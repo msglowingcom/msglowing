@@ -1,0 +1,13 @@
+# Disabled Jekyll workflow — replaced by Vite build in deploy.yml
+# Do not deploy raw source files with Jekyll; React/TypeScript must be built with npm run build.
+name: Disabled Jekyll Sample (Use deploy.yml instead)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  notice:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Info
+        run: echo "Use 'Deploy MS Glowing to GitHub Pages' (deploy.yml) to build and publish this Vite React app."
