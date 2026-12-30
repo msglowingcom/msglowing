@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { X, Copy, Check, MessageCircle } from 'lucide-react';
-import { SRI_LANKA_DISTRICTS } from '../../types';
 import {
   buildWhatsAppUrl,
   formatRs,
   normalizeSriLankaPhone,
 } from '../../utils/formatters';
 import { CitySelect } from '../CitySelect';
+import { DistrictSelect } from '../DistrictSelect';
 
 export interface WhatsAppOrderItem {
   name: string;
@@ -204,21 +204,17 @@ export function WhatsAppOrderForm({
               <label htmlFor="wa-district" className="block text-xs font-medium text-neutral-700 mb-1">
                 District *
               </label>
-              <select
+              <DistrictSelect
                 id="wa-district"
                 value={district}
-                onChange={(e) => {
-                  setDistrict(e.target.value);
-                  setCity('');
+                onChange={(nextDistrict) => {
+                  if (nextDistrict !== district) {
+                    setDistrict(nextDistrict);
+                    setCity('');
+                  }
                 }}
                 className="w-full px-3 py-2.5 text-sm bg-white border border-[#d9d0c1] rounded-lg focus:outline-none focus:border-[#9a7420]"
-              >
-                {SRI_LANKA_DISTRICTS.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             <div>
@@ -230,6 +226,7 @@ export function WhatsAppOrderForm({
                 district={district}
                 value={city}
                 onChange={setCity}
+                onDistrictSelect={setDistrict}
                 className="w-full px-3 py-2.5 text-sm bg-white border border-[#d9d0c1] rounded-lg focus:outline-none focus:border-[#9a7420]"
               />
             </div>

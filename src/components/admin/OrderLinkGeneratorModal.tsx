@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Search,
   ShoppingBag,
+  Lock,
 } from 'lucide-react';
 import { Product, StorefrontSettings } from '../../types';
 import {
@@ -42,9 +43,7 @@ export function OrderLinkGeneratorModal({
   const [customName, setCustomName] = useState('');
   const [customPrice, setCustomPrice] = useState('');
   const [customColor, setCustomColor] = useState('');
-  const [deliveryFee, setDeliveryFee] = useState<number>(
-    Math.max(0, Number(settings.defaultDeliveryFee) || 0)
-  );
+  const deliveryFee = Math.max(0, Number(settings.defaultDeliveryFee) || 0);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [note, setNote] = useState('');
@@ -72,12 +71,11 @@ export function OrderLinkGeneratorModal({
     }
     return buildCustomerOrderLink({
       items: selectedItems,
-      deliveryFee,
       note,
       customerName,
       customerPhone,
     });
-  }, [mode, selectedItems, deliveryFee, note, customerName, customerPhone]);
+  }, [mode, selectedItems, note, customerName, customerPhone]);
 
   const subtotal = useMemo(
     () => selectedItems.reduce((sum, i) => sum + i.unitPrice * i.qty, 0),
@@ -450,15 +448,18 @@ export function OrderLinkGeneratorModal({
               <div className="bg-white border border-neutral-200 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-medium text-neutral-600 mb-1">
-                    Delivery Fee (Rs)
+                    Delivery Fee (Auto · Storefront Setting)
                   </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={deliveryFee}
-                    onChange={(e) => setDeliveryFee(Math.max(0, Number(e.target.value) || 0))}
-                    className="w-full px-3 py-2 text-xs border border-neutral-300 rounded-lg tabular-nums"
-                  />
+                  <div
+                    aria-readonly="true"
+                    className="w-full px-3 py-2 text-xs bg-neutral-100 border border-neutral-200 rounded-lg text-neutral-800 flex items-center justify-between gap-2 tabular-nums select-none"
+                  >
+                    <span className="font-semibold">{formatRs(deliveryFee)}</span>
+                    <span className="inline-flex items-center gap-1 text-[10px] text-neutral-500">
+                      <Lock className="w-3 h-3" />
+                      <span>Locked</span>
+                    </span>
+                  </div>
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-neutral-600 mb-1">

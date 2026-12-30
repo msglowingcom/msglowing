@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, Minus, Plus, Trash2, CheckCircle2, MessageCircle, ShoppingBag } from 'lucide-react';
-import { CartItem, SRI_LANKA_DISTRICTS, StorefrontSettings } from '../../types';
+import { CartItem, StorefrontSettings } from '../../types';
 import {
   buildWhatsAppUrl,
   formatRs,
@@ -12,6 +12,7 @@ import { placeCustomerOrder } from '../../lib/firestoreService';
 import { extractFriendlyErrorMessage } from '../../lib/firestoreErrors';
 import { WhatsAppOrderForm } from './WhatsAppOrderForm';
 import { CitySelect } from '../CitySelect';
+import { DistrictSelect } from '../DistrictSelect';
 
 interface CartDrawerProps {
   open: boolean;
@@ -354,21 +355,16 @@ export function CartDrawer({
                     <label htmlFor="co-district" className="block text-xs font-medium text-neutral-600 mb-1">
                       District *
                     </label>
-                    <select
+                    <DistrictSelect
                       id="co-district"
                       value={district}
-                      onChange={(e) => {
-                        setDistrict(e.target.value);
-                        setCity('');
+                      onChange={(nextDistrict) => {
+                        if (nextDistrict !== district) {
+                          setDistrict(nextDistrict);
+                          setCity('');
+                        }
                       }}
-                      className="w-full px-3 py-2.5 text-sm border border-neutral-300 rounded-lg bg-white focus:outline-none focus:border-neutral-900"
-                    >
-                      {SRI_LANKA_DISTRICTS.map((d) => (
-                        <option key={d} value={d}>
-                          {d}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
                   <div>
                     <label htmlFor="co-city" className="block text-xs font-medium text-neutral-600 mb-1">
@@ -379,6 +375,7 @@ export function CartDrawer({
                       district={district}
                       value={city}
                       onChange={setCity}
+                      onDistrictSelect={setDistrict}
                     />
                   </div>
                 </div>

@@ -8,7 +8,6 @@ import {
   OrderLineItem,
   OrderStatus,
   Product,
-  SRI_LANKA_DISTRICTS,
   WaybillRange,
 } from '../../types';
 import {
@@ -31,6 +30,7 @@ import {
 } from '../../lib/firestoreService';
 import { extractFriendlyErrorMessage } from '../../lib/firestoreErrors';
 import { CitySelect } from '../CitySelect';
+import { DistrictSelect } from '../DistrictSelect';
 
 interface OrderFormModalProps {
   open: boolean;
@@ -73,7 +73,7 @@ export function OrderFormModal({
   const [receiverName, setReceiverName] = useState('');
   const [receiverPhone, setReceiverPhone] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
-  const [district, setDistrict] = useState('Colombo');
+  const [district, setDistrict] = useState('');
   const [city, setCity] = useState('');
   const [postalCode, setPostalCode] = useState('');
   const [notes, setNotes] = useState('');
@@ -124,7 +124,7 @@ export function OrderFormModal({
       setReceiverName(editingOrder.receiverName);
       setReceiverPhone(editingOrder.receiverPhone);
       setDeliveryAddress(editingOrder.deliveryAddress);
-      setDistrict(editingOrder.district || 'Colombo');
+      setDistrict(editingOrder.district || '');
       setCity(editingOrder.city || '');
       setPostalCode(editingOrder.postalCode || '');
       setNotes(editingOrder.notes || '');
@@ -140,7 +140,7 @@ export function OrderFormModal({
       setReceiverName('');
       setReceiverPhone('');
       setDeliveryAddress('');
-      setDistrict('Colombo');
+      setDistrict('');
       setCity('');
       setPostalCode('');
       setNotes('');
@@ -676,20 +676,15 @@ export function OrderFormModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-neutral-600 mb-1">District</label>
-                <select
+                <DistrictSelect
                   value={district}
-                  onChange={(e) => {
-                    setDistrict(e.target.value);
-                    setCity('');
+                  onChange={(nextDistrict) => {
+                    if (nextDistrict !== district) {
+                      setDistrict(nextDistrict);
+                      setCity('');
+                    }
                   }}
-                  className="w-full px-3 py-2.5 text-sm bg-white border border-neutral-300 rounded-lg focus:outline-none focus:border-neutral-900"
-                >
-                  {SRI_LANKA_DISTRICTS.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
               <div>
                 <label className="block text-xs font-medium text-neutral-600 mb-1">City</label>
@@ -697,6 +692,7 @@ export function OrderFormModal({
                   district={district}
                   value={city}
                   onChange={setCity}
+                  onDistrictSelect={setDistrict}
                 />
               </div>
             </div>

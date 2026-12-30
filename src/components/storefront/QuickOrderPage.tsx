@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import {
   Product,
-  SRI_LANKA_DISTRICTS,
   StorefrontSettings,
 } from '../../types';
 import {
@@ -31,6 +30,7 @@ import {
 import { placeCustomerOrder } from '../../lib/firestoreService';
 import { extractFriendlyErrorMessage } from '../../lib/firestoreErrors';
 import { CitySelect } from '../CitySelect';
+import { DistrictSelect } from '../DistrictSelect';
 import { WhatsAppIcon } from '../BrandIcons';
 
 const BRAND_LOGO = './assets/aistudio/icon_c6e90e2b.png';
@@ -59,7 +59,7 @@ export function QuickOrderPage({
   const [name, setName] = useState(initialPayload.customerName || '');
   const [phone, setPhone] = useState(initialPayload.customerPhone || '');
   const [address, setAddress] = useState('');
-  const [district, setDistrict] = useState('Colombo');
+  const [district, setDistrict] = useState('');
   const [city, setCity] = useState('');
   const postalCode = '';
   const [notes, setNotes] = useState(initialPayload.note || '');
@@ -71,10 +71,7 @@ export function QuickOrderPage({
     deliveryFee: number;
   } | null>(null);
 
-  const deliveryFee =
-    typeof initialPayload.deliveryFee === 'number'
-      ? Math.max(0, initialPayload.deliveryFee)
-      : Math.max(0, Number(settings.defaultDeliveryFee) || 0);
+  const deliveryFee = Math.max(0, Number(settings.defaultDeliveryFee) || 0);
 
   const subtotal = useMemo(
     () => items.reduce((sum, i) => sum + i.unitPrice * i.qty, 0),
@@ -431,7 +428,7 @@ export function QuickOrderPage({
                     </div>
                   )}
 
-                  {items.length > 0 && (
+                  {items.length > 0 ? (
                     <div className="pt-3 border-t border-[#e4ddd0] space-y-1.5 text-sm tabular-nums">
                       <div className="flex justify-between text-neutral-600 text-xs">
                         <span>Subtotal</span>
@@ -445,6 +442,11 @@ export function QuickOrderPage({
                         <span>Total COD</span>
                         <span>{formatRs(totalCod)}</span>
                       </div>
+                    </div>
+                  ) : (
+                    <div className="pt-3 border-t border-[#e4ddd0] flex items-center justify-between text-xs text-neutral-600 tabular-nums">
+                      <span>Island-wide Delivery Fee</span>
+                      <span className="font-semibold text-[#121110]">{formatRs(deliveryFee)}</span>
                     </div>
                   )}
 
@@ -603,21 +605,17 @@ export function QuickOrderPage({
                     <label htmlFor="qo-district" className="block text-xs font-medium text-neutral-700 mb-1">
                       District *
                     </label>
-                    <select
+                    <DistrictSelect
                       id="qo-district"
                       value={district}
-                      onChange={(e) => {
-                        setDistrict(e.target.value);
-                        setCity('');
+                      onChange={(nextDistrict) => {
+                        if (nextDistrict !== district) {
+                          setDistrict(nextDistrict);
+                          setCity('');
+                        }
                       }}
                       className="w-full px-3 py-2.5 text-sm bg-white border border-[#d6ccba] rounded-lg focus:outline-none focus:border-[#121110]"
-                    >
-                      {SRI_LANKA_DISTRICTS.map((d) => (
-                        <option key={d} value={d}>
-                          {d}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
 
                   <div>
@@ -629,6 +627,7 @@ export function QuickOrderPage({
                       district={district}
                       value={city}
                       onChange={setCity}
+                      onDistrictSelect={setDistrict}
                       className="w-full px-3 py-2.5 text-sm bg-white border border-[#d6ccba] rounded-lg focus:outline-none focus:border-[#121110]"
                     />
                   </div>
