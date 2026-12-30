@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCheck,
   CheckCircle2,
-  MapPin,
   MessageCircle,
   MessageSquare,
   PackageCheck,
@@ -135,7 +134,6 @@ export function KoombiyoView({
 
   const [section, setSection] = useState<'send' | 'track' | 'returns'>('send');
   const [testing, setTesting] = useState(false);
-  const [preparingAll, setPreparingAll] = useState(false);
   const [connectionInfo, setConnectionInfo] = useState<{
     districtCount: number;
     activeWaybillCount: number;
@@ -475,68 +473,6 @@ export function KoombiyoView({
     }
   }
 
-  // One-click Step 1: Match Districts/Cities + Fill unused Koombiyo Waybills
-  async function handleAutoPrepareReady() {
-    if (!configured) {
-      onNotify('Enable Koombiyo API in Settings first.', 'info');
-      return;
-    }
-    setPreparingAll(true);
-    setLastError('');
-    try {
-      const [dists, pool] = await Promise.all([
-        ensureDistrictsLoaded(),
-        fetchKoombiyoActiveWaybills(proxyUrl),
-      ]);
-      setActiveWaybills(pool);
-      setConnectionInfo({ districtCount: dists.length, activeWaybillCount: pool.length });
-
-      const targets = selectedOrders.length > 0 ? selectedOrders : visibleOrders;
-      const neededDistIds = Array.from(
-        new Set(
-          targets
-            .map((o) => rowOverrides[o.id]?.districtId || matchDistrictId(o.district, dists))
-            .filter(Boolean)
-        )
-      );
-      for (const distId of neededDistIds) {
-        await loadCitiesForDistrict(distId);
-      }
-
-      const usedSet = new Set<string>([
-        ...orders.map((o) => o.waybillId.trim()).filter(Boolean),
-        ...Object.values(rowOverrides).map((v) => (v.waybillId || '').trim()).filter(Boolean),
-        ...Object.values(sentMap).filter(Boolean),
-      ]);
-      const available = pool.filter((wb) => !usedSet.has(wb));
-      let filled = 0;
-      const nextOverrides: Record<string, KoombiyoRowOverride> = { ...rowOverrides };
-      for (const order of targets) {
-        const curWb = (nextOverrides[order.id]?.waybillId ?? order.waybillId ?? '').trim();
-        if (!curWb && filled < available.length) {
-          nextOverrides[order.id] = {
-            ...(nextOverrides[order.id] || {}),
-            waybillId: available[filled],
-          };
-          filled += 1;
-        }
-      }
-      setRowOverrides(nextOverrides);
-      onNotify(
-        `Ready! Matched ${neededDistIds.length} district(s)${
-          filled > 0 ? ` and auto-filled ${filled} waybill(s)` : ''
-        }.`,
-        'success'
-      );
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Auto-prepare failed.';
-      setLastError(msg);
-      onNotify(msg, 'error');
-    } finally {
-      setPreparingAll(false);
-    }
-  }
-
   async function handleAutoFillWaybills() {
     if (!configured) {
       onNotify('Enable Koombiyo API in Settings first.', 'info');
@@ -759,7 +695,7 @@ export function KoombiyoView({
       onNotify(
         res.failedCount > 0
           ? `Sent ${res.sentCount} SMS, ${res.failedCount} failed.`
-          : `Sent ${res.sentCount} Ready SMS update(s)! Now mark them Completed in Step 4.`,
+          : `Sent ${res.sentCount} Ready SMS update(s)! Now mark them Completed in Step 3.`,
         res.failedCount > 0 ? 'info' : 'success'
       );
     } catch (error) {
@@ -791,7 +727,7 @@ export function KoombiyoView({
   async function handleMarkBulkCompleted() {
     if (completableTargetOrders.length === 0) {
       setConfirmCompleteBulkOpen(false);
-      onNotify('Send orders to Koombiyo first (Step 2) or select orders to mark Completed.', 'info');
+      onNotify('Send orders to Koombiyo first (Step 1) or select orders to mark Completed.', 'info');
       return;
     }
     setCompletingBulk(true);
@@ -828,7 +764,7 @@ export function KoombiyoView({
 
   function openBulkPrintModal() {
     if (printableWaybills.length === 0) {
-      onNotify('Send your orders to Koombiyo first (Step 2), then click Print.', 'info');
+      onNotify('Send your orders to Koombiyo first (Step 1), then click Print.', 'info');
       return;
     }
     setPrintModal({
@@ -1027,32 +963,12 @@ export function KoombiyoView({
       {/* DISPATCH & PRINT SECTION */}
       {section === 'send' && (
         <div className="space-y-4">
-          {/* Guided 4-Step All-in-One Action Bar */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          {/* Guided 3-Step All-in-One Action Bar */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="bg-white border border-neutral-200 rounded-xl p-3.5 flex flex-col justify-between gap-2.5">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-                  Step 1 · Prepare
-                </p>
-                <p className="text-xs text-neutral-600 mt-0.5">
-                  Match Koombiyo districts, cities &amp; unused waybills.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={!configured || preparingAll}
-                onClick={handleAutoPrepareReady}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium border border-neutral-300 bg-neutral-50 text-neutral-900 rounded-lg hover:bg-neutral-100 disabled:opacity-45 cursor-pointer"
-              >
-                <MapPin className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                <span className="truncate">{preparingAll ? 'Preparing...' : 'Auto-Match & Fill'}</span>
-              </button>
-            </div>
-
-            <div className="bg-white border border-neutral-200 rounded-xl p-3.5 flex flex-col justify-between gap-2.5">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-                  Step 2 · Dispatch ({actionTargetOrders.length})
+                  Step 1 · Dispatch ({actionTargetOrders.length})
                 </p>
                 <p className="text-xs text-neutral-600 mt-0.5">
                   {unsentTargetOrders.length === 0 && actionTargetOrders.length > 0
@@ -1109,7 +1025,7 @@ export function KoombiyoView({
             <div className="bg-white border border-neutral-200 rounded-xl p-3.5 flex flex-col justify-between gap-2.5">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-                  Step 3 · Print &amp; Notify
+                  Step 2 · Print &amp; Notify
                 </p>
                 <p className="text-xs text-neutral-600 mt-0.5">
                   Print labels here, then send SMS or WhatsApp.
@@ -1189,7 +1105,7 @@ export function KoombiyoView({
             <div className="bg-white border border-neutral-200 rounded-xl p-3.5 flex flex-col justify-between gap-2.5">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
-                  Step 4 · Complete
+                  Step 3 · Complete
                 </p>
                 <p className="text-xs text-neutral-600 mt-0.5">
                   Move finished orders to Completed after Koombiyo &amp; SMS.
