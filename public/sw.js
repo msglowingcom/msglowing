@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ms-glowing-shell-v5';
+const CACHE_NAME = 'ms-glowing-shell-v6';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -29,6 +29,12 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -37,13 +43,15 @@ self.addEventListener('fetch', (event) => {
   // Never intercept cross-origin Firebase / Google Auth / API requests
   if (url.origin !== self.location.origin) return;
 
-  // Network-first for HTML navigation so users always get fresh app builds
+  // Network-first (bypassing HTTP cache) for HTML navigation so fresh deploys load immediately
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-store' })
         .then((res) => {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', clone)).catch(() => undefined);
+          if (res && res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', clone)).catch(() => undefined);
+          }
           return res;
         })
         .catch(() => caches.match('./index.html').then((cached) => cached || caches.match('./')))
@@ -51,8 +59,26 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for local static assets (icons, built JS/CSS, local images)
-  if (/\.(?:js|css|png|jpg|jpeg|webp|svg|woff2?)$/i.test(url.pathname)) {
+  // Network-first for JS/CSS bundles to prevent chunk-hash mismatches and white pages on deploy
+  if (/\.(?:js|css)$/i.test(url.pathname)) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          const ct = (res && res.headers.get('content-type')) || '';
+          const isValidAsset = res && res.status === 200 && !ct.includes('text/html');
+          if (isValidAsset) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => undefined);
+          }
+          return res;
+        })
+        .catch(() => caches.match(req))
+    );
+    return;
+  }
+
+  // Stale-while-revalidate for static images, icons, and fonts
+  if (/\.(?:png|jpg|jpeg|webp|svg|woff2?)$/i.test(url.pathname)) {
     event.respondWith(
       caches.match(req).then((cached) => {
         const fetched = fetch(req)
