@@ -46,6 +46,7 @@ import {
   phoneToKey,
   slugify,
 } from '../utils/formatters';
+import { normalizeTikTokVideoList, sanitizeTikTokUrl } from '../utils/tiktok';
 
 export const STARTER_PRODUCTS = [
   {
@@ -1362,10 +1363,14 @@ export async function deleteStaffRole(id: string, email: string): Promise<void> 
 // ---------- Settings ----------
 export async function saveStorefrontSettings(data: StorefrontSettings): Promise<void> {
   try {
+    const cleanTiktokUrl = sanitizeTikTokUrl(data.tiktokUrl || '');
+    const cleanTiktokVideos = normalizeTikTokVideoList(data.tiktokVideos || []);
     await setDoc(doc(db, 'settings', 'storefront'), {
       shopName: data.shopName.trim().slice(0, 80) || 'MS Glowing',
       whatsappNumber: data.whatsappNumber.replace(/\D/g, '').slice(0, 20),
       facebookUrl: data.facebookUrl.trim().slice(0, 250),
+      tiktokUrl: cleanTiktokUrl.slice(0, 250),
+      tiktokVideos: cleanTiktokVideos,
       deliveryNote: data.deliveryNote.trim().slice(0, 160),
       defaultDeliveryFee: Math.max(0, Number(data.defaultDeliveryFee) || 0),
       showColorsAsCards: data.showColorsAsCards !== false,
@@ -1891,12 +1896,16 @@ export async function importFromBackupJson(
       const s = parsed.storefrontSettings;
       const rawFb = String(s.facebookUrl || '').trim();
       const safeFb = rawFb.startsWith('https://') ? rawFb.slice(0, 250) : '';
+      const safeTikTok = sanitizeTikTokUrl(String(s.tiktokUrl || '')).slice(0, 250);
+      const safeTikTokVideos = normalizeTikTokVideoList(s.tiktokVideos);
       const rawWa = String(s.whatsappNumber || '').replace(/\D/g, '').slice(0, 20);
       if (rawWa.length >= 9) {
         await setDoc(doc(db, 'settings', 'storefront'), {
           shopName: String(s.shopName || 'MS Glowing').trim().slice(0, 80) || 'MS Glowing',
           whatsappNumber: rawWa,
           facebookUrl: safeFb,
+          tiktokUrl: safeTikTok,
+          tiktokVideos: safeTikTokVideos,
           deliveryNote: String(s.deliveryNote || '').trim().slice(0, 160),
           defaultDeliveryFee: Math.max(0, Math.min(100000, Number(s.defaultDeliveryFee) || 0)),
           showColorsAsCards: s.showColorsAsCards !== false,

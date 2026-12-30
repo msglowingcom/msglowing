@@ -245,12 +245,22 @@ service cloud.firestore {
         d.updatedAt is timestamp;
     }
 
+    function isValidTikTokVideos(videos) {
+      return videos is list && videos.size() <= 6 && (
+        videos.size() == 0 || (
+          videos[0] is string && videos[0].size() <= 300 && videos[0].matches('^https://.*')
+        )
+      );
+    }
+
     function isValidStorefrontSettings(d) {
       return d.keys().hasAll(['shopName', 'whatsappNumber', 'facebookUrl', 'deliveryNote', 'defaultDeliveryFee', 'updatedAt']) &&
-        d.keys().hasOnly(['shopName', 'whatsappNumber', 'facebookUrl', 'deliveryNote', 'defaultDeliveryFee', 'showColorsAsCards', 'updatedAt']) &&
+        d.keys().hasOnly(['shopName', 'whatsappNumber', 'facebookUrl', 'tiktokUrl', 'tiktokVideos', 'deliveryNote', 'defaultDeliveryFee', 'showColorsAsCards', 'updatedAt']) &&
         d.shopName is string && d.shopName.size() >= 1 && d.shopName.size() <= 80 &&
         d.whatsappNumber is string && d.whatsappNumber.size() >= 9 && d.whatsappNumber.size() <= 20 &&
         d.facebookUrl is string && d.facebookUrl.size() <= 250 && (d.facebookUrl == '' || d.facebookUrl.matches('^https://.*')) &&
+        (!('tiktokUrl' in d) || (d.tiktokUrl is string && d.tiktokUrl.size() <= 250 && (d.tiktokUrl == '' || d.tiktokUrl.matches('^https://.*')))) &&
+        (!('tiktokVideos' in d) || isValidTikTokVideos(d.tiktokVideos)) &&
         d.deliveryNote is string && d.deliveryNote.size() <= 160 &&
         d.defaultDeliveryFee is number && d.defaultDeliveryFee >= 0 && d.defaultDeliveryFee <= 100000 &&
         (!('showColorsAsCards' in d) || d.showColorsAsCards is bool) &&

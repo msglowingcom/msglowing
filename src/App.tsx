@@ -13,12 +13,15 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { Toast, ToastMessage } from './components/Toast';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { Storefront } from './components/storefront/Storefront';
+import { QuickOrderPage } from './components/storefront/QuickOrderPage';
 import { AdminPortal } from './components/admin/AdminPortal';
+import { isOrderHashOrQuery } from './utils/orderLinks';
 
-function resolveInitialView(): 'store' | 'admin' {
+function resolveInitialView(): 'store' | 'admin' | 'order' {
   if (typeof window === 'undefined') return 'store';
   const hash = window.location.hash.toLowerCase();
   const params = new URLSearchParams(window.location.search);
+  if (isOrderHashOrQuery()) return 'order';
   if (hash === '#admin') return 'admin';
   if (hash === '#store' || params.get('view') === 'store') return 'store';
   const isStandalone =
@@ -29,7 +32,7 @@ function resolveInitialView(): 'store' | 'admin' {
 }
 
 function AppContent() {
-  const [view, setView] = useState<'store' | 'admin'>(resolveInitialView);
+  const [view, setView] = useState<'store' | 'admin' | 'order'>(resolveInitialView);
   const [products, setProducts] = useState<Product[]>([]);
   const [settings, setSettings] = useState<StorefrontSettings>(
     DEFAULT_STOREFRONT_SETTINGS
@@ -67,7 +70,9 @@ function AppContent() {
   useEffect(() => {
     function handleHashChange() {
       const hash = window.location.hash.toLowerCase();
-      if (hash === '#admin') {
+      if (isOrderHashOrQuery()) {
+        setView('order');
+      } else if (hash === '#admin') {
         setView('admin');
       } else if (hash === '#store' || hash === '') {
         const params = new URLSearchParams(window.location.search);
@@ -104,6 +109,14 @@ function AppContent() {
         <AdminPortal
           onBackToStore={backToStore}
           onStoreDataChanged={loadStoreData}
+          onNotify={notify}
+        />
+      ) : view === 'order' ? (
+        <QuickOrderPage
+          products={products}
+          loading={loading}
+          settings={settings}
+          onBackToStore={backToStore}
           onNotify={notify}
         />
       ) : (

@@ -36,6 +36,7 @@ import {
   X,
   Menu,
   CreditCard,
+  Link2,
 } from 'lucide-react';
 
 import { auth, db, googleProvider } from '../../lib/firebase';
@@ -99,6 +100,7 @@ import {
   unlockOrderAudio,
 } from '../../utils/notifications';
 import { OrderFormModal } from './OrderFormModal';
+import { OrderLinkGeneratorModal } from './OrderLinkGeneratorModal';
 import { OrderDetailPanel } from './OrderDetailPanel';
 import { CourierExportView } from './CourierExportView';
 import { ProductsManager } from './ProductsManager';
@@ -176,6 +178,7 @@ export function AdminPortal({
 
   // Modals
   const [orderFormOpen, setOrderFormOpen] = useState(false);
+  const [orderLinkModalOpen, setOrderLinkModalOpen] = useState(false);
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
   const [batchModalOpen, setBatchModalOpen] = useState(false);
@@ -1034,6 +1037,15 @@ export function AdminPortal({
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
+              onClick={() => setOrderLinkModalOpen(true)}
+              title="Generate customer WhatsApp order link"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 border border-[#c9a24b]/60 bg-[#faf6eb] rounded-lg text-xs font-medium text-[#705313] hover:bg-[#f2e8ce] cursor-pointer whitespace-nowrap"
+            >
+              <Link2 className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">Order Link</span>
+            </button>
+            <button
+              type="button"
               onClick={handleGlobalQuickScan}
               title="Scan waybill or barcode to find customer"
               className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 border border-neutral-300 bg-white rounded-lg text-xs font-medium text-neutral-800 hover:bg-neutral-50 cursor-pointer whitespace-nowrap"
@@ -1738,17 +1750,27 @@ export function AdminPortal({
                   ))}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setExportSubMode('whatsapp');
-                    setTab('export');
-                  }}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-emerald-300 bg-emerald-50 text-emerald-900 rounded-lg hover:bg-emerald-100 cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <MessageCircle className="w-3.5 h-3.5 text-emerald-700" />
-                  <span>WhatsApp List</span>
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setOrderLinkModalOpen(true)}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-[#c9a24b]/60 bg-[#faf6eb] text-[#705313] rounded-lg hover:bg-[#f2e8ce] cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>Order Link</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExportSubMode('whatsapp');
+                      setTab('export');
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-emerald-300 bg-emerald-50 text-emerald-900 rounded-lg hover:bg-emerald-100 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>WhatsApp List</span>
+                  </button>
+                </div>
               </div>
 
               {/* Payment Filter & Sort Controls */}
@@ -2295,6 +2317,14 @@ export function AdminPortal({
         }}
         onRangesChanged={loadAuxiliaryData}
         onOpenScanner={(cb) => setScannerCallback(() => cb)}
+        onNotify={onNotify}
+      />
+
+      <OrderLinkGeneratorModal
+        open={orderLinkModalOpen}
+        onClose={() => setOrderLinkModalOpen(false)}
+        products={products}
+        settings={storefrontSettings}
         onNotify={onNotify}
       />
 

@@ -139,6 +139,8 @@ export interface StorefrontSettings {
   shopName: string;
   whatsappNumber: string;
   facebookUrl: string;
+  tiktokUrl?: string;
+  tiktokVideos?: string[];
   deliveryNote: string;
   defaultDeliveryFee: number;
   showColorsAsCards?: boolean;
@@ -270,6 +272,8 @@ export const DEFAULT_STOREFRONT_SETTINGS: StorefrontSettings = {
   shopName: 'MS Glowing',
   whatsappNumber: '94741107917',
   facebookUrl: 'https://www.facebook.com/profile.php?id=100066614916408',
+  tiktokUrl: 'https://www.tiktok.com/@msglowing07',
+  tiktokVideos: [],
   deliveryNote: 'Island-wide delivery in 24–48 hours · Cash on Delivery',
   defaultDeliveryFee: 350,
   showColorsAsCards: true,

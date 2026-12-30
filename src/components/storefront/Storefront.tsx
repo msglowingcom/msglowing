@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ShoppingBag,
   ArrowRight,
+  ArrowUpRight,
   Search,
   Menu,
   X,
@@ -32,16 +33,29 @@ import {
   syncPageMeta,
 } from '../../utils/seo';
 import { PWAInstallButton } from '../PWAInstallButton';
-import { WhatsAppIcon, FacebookIcon } from '../BrandIcons';
+import { WhatsAppIcon, FacebookIcon, TikTokIcon } from '../BrandIcons';
 import { ProductModal } from './ProductModal';
 import { CartDrawer } from './CartDrawer';
 import { OrderTrackerSection } from './OrderTrackerSection';
+import { TikTokShowcaseSection } from './TikTokShowcaseSection';
+import { extractTikTokHandle, sanitizeTikTokUrl } from '../../utils/tiktok';
 
 const HERO_IMAGE = './src/assets/images/ms_glowing_hero_cover_1798123556884.jpg';
 const BRAND_LOGO = './assets/aistudio/icon_c6e90e2b.png';
 const DEVELOPER_NAME = 'Prabhahth Sudarsha';
 const DEVELOPER_PHONE_DISPLAY = '071 3422529';
 const DEVELOPER_PHONE_RAW = '0713422529';
+
+function formatDisplayPhone(raw: string): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (digits.startsWith('94') && digits.length === 11) {
+    return `+94 ${digits.slice(2, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}`;
+  }
+  if (digits.startsWith('0') && digits.length === 10) {
+    return `+94 ${digits.slice(1, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
+  }
+  return String(raw || '').trim();
+}
 
 interface StorefrontProps {
   products: Product[];
@@ -896,116 +910,238 @@ export function Storefront({
           </div>
         </section>
 
+        {/* TikTok Showcase */}
+        <TikTokShowcaseSection
+          shopName={settings.shopName}
+          tiktokUrl={settings.tiktokUrl}
+          tiktokVideos={settings.tiktokVideos}
+        />
+
         {/* Order Status Lookup */}
         <OrderTrackerSection />
       </main>
 
       {/* Section 4: Contact & Footer */}
-      <footer id="contact" className="bg-[#121110] text-neutral-200 border-t border-[#c9a24b]/30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 sm:gap-10">
-          <div className="space-y-3.5 sm:col-span-2 lg:col-span-1">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-[#f5f5f5] border border-[#c9a24b]/40 overflow-hidden shrink-0">
-                <img
-                  src={BRAND_LOGO}
-                  alt={`${settings.shopName} logo`}
-                  className="w-full h-full object-cover scale-105"
-                />
-              </div>
-              <p className="font-display text-3xl text-white flex items-center gap-2">
-                <span>{settings.shopName}</span>
-                <span className="w-1.5 h-1.5 rounded-full bg-[#c9a24b]" aria-hidden="true" />
-              </p>
-            </div>
-            <p className="text-sm text-neutral-400 max-w-xs leading-relaxed">
-              Luxury handbags, structured backpacks, and refined wallets delivered island-wide in Sri Lanka.
-            </p>
-            <div className="pt-1">
-              <PWAInstallButton variant="card" label="Install MS Glowing App" />
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <p className="text-[11px] uppercase tracking-[0.2em] font-medium text-[#d4b263]">
-              Concierge
-            </p>
-            <div className="space-y-3 text-sm">
-              <a
-                href={buildWhatsAppUrl(
-                  settings.whatsappNumber,
-                  'Hi MS Glowing! I would like to know more about your bag collection.'
-                )}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-2.5 text-neutral-200 hover:text-white transition-colors w-fit group"
-              >
-                <span className="w-8 h-8 rounded-lg bg-[#25D366]/15 border border-[#25D366]/35 flex items-center justify-center text-[#25D366] group-hover:bg-[#25D366] group-hover:text-white transition-colors shrink-0">
-                  <WhatsAppIcon className="w-4 h-4" />
-                </span>
-                <span>WhatsApp · {settings.whatsappNumber}</span>
+      <footer
+        id="contact"
+        className="relative bg-gradient-to-b from-[#171513] via-[#121110] to-[#0d0c0b] text-neutral-200 border-t border-[#c9a24b]/35"
+      >
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-14 sm:pt-16 pb-12 sm:pb-14">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-8">
+            {/* Brand Signature */}
+            <div className="md:col-span-2 lg:col-span-4 space-y-5">
+              <a href="#top" className="inline-flex items-center gap-3.5 group">
+                <div className="w-12 h-12 rounded-xl bg-[#faf8f5] border border-[#c9a24b]/40 overflow-hidden shrink-0 transition-transform duration-300 group-hover:scale-[1.03]">
+                  <img
+                    src={BRAND_LOGO}
+                    alt={`${settings.shopName} logo`}
+                    className="w-full h-full object-cover scale-105"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-display text-3xl leading-none text-white tracking-wide">
+                    {settings.shopName}
+                  </p>
+                  <p className="text-[11px] tracking-[0.18em] text-[#d4b263] mt-1.5 uppercase">
+                    Sri Lanka
+                  </p>
+                </div>
               </a>
-              {settings.facebookUrl && (
+
+              <p className="text-sm text-neutral-300/80 max-w-xs leading-relaxed">
+                Curated handbags, structured backpacks, and refined wallets delivered island-wide across Sri Lanka.
+              </p>
+
+              <div className="pt-1">
+                <PWAInstallButton variant="footer" label="Install MS Glowing App" />
+              </div>
+            </div>
+
+            {/* Explore */}
+            <div className="lg:col-span-2 space-y-4">
+              <h3 className="font-sans text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d4b263]">
+                Explore
+              </h3>
+              <nav aria-label="Footer navigation" className="flex flex-col gap-2.5 text-sm">
                 <a
-                  href={settings.facebookUrl}
+                  href="#collection"
+                  className="text-neutral-300 hover:text-white transition-colors w-fit"
+                >
+                  Signature Collection
+                </a>
+                <a
+                  href="#track"
+                  className="text-neutral-300 hover:text-white transition-colors w-fit"
+                >
+                  Track Order
+                </a>
+                <a
+                  href="#about"
+                  className="text-neutral-300 hover:text-white transition-colors w-fit"
+                >
+                  Atelier Standard
+                </a>
+                <button
+                  type="button"
+                  onClick={onOpenAdmin}
+                  className="text-left text-neutral-400 hover:text-[#d4b263] transition-colors w-fit cursor-pointer"
+                >
+                  Staff Portal
+                </button>
+              </nav>
+            </div>
+
+            {/* Delivery & Care */}
+            <div className="lg:col-span-3 space-y-4">
+              <h3 className="font-sans text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d4b263]">
+                Delivery &amp; Care
+              </h3>
+              <ul className="space-y-3.5 text-sm">
+                <li className="flex items-start gap-3">
+                  <Truck className="w-4 h-4 text-[#d4b263] shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <p className="text-neutral-100 font-medium leading-snug">
+                      Island-wide delivery
+                    </p>
+                    <p className="text-xs text-neutral-400 mt-0.5 leading-relaxed">
+                      {settings.defaultDeliveryFee > 0
+                        ? `Tracked courier dispatch · ${formatRs(settings.defaultDeliveryFee)} standard rate`
+                        : 'Tracked courier dispatch across all districts'}
+                    </p>
+                  </div>
+                </li>
+                <li className="flex items-start gap-3">
+                  <ShieldCheck className="w-4 h-4 text-[#d4b263] shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <p className="text-neutral-100 font-medium leading-snug">
+                      Cash on delivery
+                    </p>
+                    <p className="text-xs text-neutral-400 mt-0.5 leading-relaxed">
+                      Pay conveniently when your order arrives
+                    </p>
+                  </div>
+                </li>
+                <li className="flex items-start gap-3">
+                  <Sparkles className="w-4 h-4 text-[#d4b263] shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <p className="text-neutral-100 font-medium leading-snug">
+                      Inspected before dispatch
+                    </p>
+                    <p className="text-xs text-neutral-400 mt-0.5 leading-relaxed">
+                      Every bag checked and packed with care
+                    </p>
+                  </div>
+                </li>
+              </ul>
+            </div>
+
+            {/* Concierge / Social */}
+            <div className="lg:col-span-3 space-y-4">
+              <h3 className="font-sans text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d4b263]">
+                Concierge
+              </h3>
+              <div className="space-y-2.5">
+                <a
+                  href={buildWhatsAppUrl(
+                    settings.whatsappNumber,
+                    `Hi ${settings.shopName}! I would like to know more about your bag collection.`
+                  )}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-2.5 text-neutral-200 hover:text-white transition-colors w-fit group"
+                  className="flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl bg-white/[0.03] border border-white/10 hover:border-[#d4b263]/50 hover:bg-white/[0.06] transition-colors group"
                 >
-                  <span className="w-8 h-8 rounded-lg bg-[#1877F2]/15 border border-[#1877F2]/35 flex items-center justify-center text-[#4599ff] group-hover:bg-[#1877F2] group-hover:text-white transition-colors shrink-0">
-                    <FacebookIcon className="w-4 h-4" />
+                  <span className="flex items-center gap-3 min-w-0">
+                    <WhatsAppIcon className="w-4 h-4 text-[#d4b263] shrink-0" />
+                    <span className="min-w-0">
+                      <span className="block text-xs font-medium text-neutral-100 leading-tight">
+                        WhatsApp Support
+                      </span>
+                      <span className="block font-mono text-[11px] text-neutral-400 tabular-nums mt-0.5 truncate">
+                        {formatDisplayPhone(settings.whatsappNumber)}
+                      </span>
+                    </span>
                   </span>
-                  <span>Facebook · {settings.shopName}</span>
+                  <ArrowUpRight className="w-4 h-4 text-neutral-500 group-hover:text-[#d4b263] transition-colors shrink-0" />
                 </a>
-              )}
-            </div>
-          </div>
 
-          <div className="space-y-3">
-            <p className="text-[11px] uppercase tracking-[0.2em] font-medium text-[#d4b263]">
-              Navigation
-            </p>
-            <div className="flex flex-col gap-2 text-sm text-neutral-300">
-              <a href="#collection" className="hover:text-white transition-colors w-fit">
-                Signature Collection
-              </a>
-              <a href="#track" className="hover:text-white transition-colors w-fit">
-                Track Order
-              </a>
-              <a href="#about" className="hover:text-white transition-colors w-fit">
-                Atelier Standard
-              </a>
-              <button
-                type="button"
-                onClick={onOpenAdmin}
-                className="text-left text-neutral-400 hover:text-[#d4b263] transition-colors w-fit cursor-pointer"
-              >
-                Staff Portal
-              </button>
+                {safeUrl(settings.facebookUrl) && (
+                  <a
+                    href={safeUrl(settings.facebookUrl)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl bg-white/[0.03] border border-white/10 hover:border-[#d4b263]/50 hover:bg-white/[0.06] transition-colors group"
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <FacebookIcon className="w-4 h-4 text-[#d4b263] shrink-0" />
+                      <span className="min-w-0">
+                        <span className="block text-xs font-medium text-neutral-100 leading-tight">
+                          Facebook Page
+                        </span>
+                        <span className="block text-[11px] text-neutral-400 mt-0.5 truncate">
+                          {settings.shopName}
+                        </span>
+                      </span>
+                    </span>
+                    <ArrowUpRight className="w-4 h-4 text-neutral-500 group-hover:text-[#d4b263] transition-colors shrink-0" />
+                  </a>
+                )}
+
+                {sanitizeTikTokUrl(settings.tiktokUrl || '') && (
+                  <a
+                    href={sanitizeTikTokUrl(settings.tiktokUrl || '')}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl bg-white/[0.03] border border-white/10 hover:border-[#d4b263]/50 hover:bg-white/[0.06] transition-colors group"
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <TikTokIcon className="w-4 h-4 text-[#d4b263] shrink-0" />
+                      <span className="min-w-0">
+                        <span className="block text-xs font-medium text-neutral-100 leading-tight">
+                          TikTok
+                        </span>
+                        <span className="block text-[11px] text-neutral-400 mt-0.5 truncate">
+                          {extractTikTokHandle(settings.tiktokUrl || '') || '@msglowing07'}
+                        </span>
+                      </span>
+                    </span>
+                    <ArrowUpRight className="w-4 h-4 text-neutral-500 group-hover:text-[#d4b263] transition-colors shrink-0" />
+                  </a>
+                )}
+              </div>
+              <p className="text-xs text-neutral-400 leading-relaxed pt-0.5">
+                Questions about colours, sizing, or delivery? Message us anytime on WhatsApp.
+              </p>
             </div>
           </div>
         </div>
 
-        <div className="border-t border-white/10">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 pb-24 sm:pb-6 sm:pr-44 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
-            <p className="text-xs text-neutral-400">
-              © {new Date().getFullYear()} {settings.shopName}. All rights reserved.
+        <div className="border-t border-white/10 bg-[#0b0a09]">
+          <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-6 pb-[max(6rem,calc(env(safe-area-inset-bottom)+4.75rem))] sm:pb-20 flex flex-col md:flex-row items-center justify-between gap-4">
+            <p className="text-xs text-neutral-400 tracking-wide text-center md:text-left">
+              © {new Date().getFullYear()} <span className="text-neutral-200 font-medium">{settings.shopName}</span>. All rights reserved.
             </p>
-            <a
-              href={buildWhatsAppUrl(
-                DEVELOPER_PHONE_RAW,
-                `Hi ${DEVELOPER_NAME}, I saw your contact on the ${settings.shopName} website.`
-              )}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex flex-col items-center sm:items-end gap-0.5 text-xs text-neutral-400 hover:text-[#d4b263] transition-colors leading-relaxed"
-            >
-              <span>
-                Developed by <strong className="font-medium text-neutral-200">{DEVELOPER_NAME}</strong>
+
+            <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 text-xs">
+              <span className="text-neutral-400 whitespace-nowrap">
+                Crafted by{' '}
+                <strong className="font-medium text-neutral-200">{DEVELOPER_NAME}</strong>
               </span>
-              <span className="font-mono text-[11px] tracking-wide text-neutral-300 tabular-nums">
-                {DEVELOPER_PHONE_DISPLAY}
-              </span>
-            </a>
+              <span className="hidden sm:inline-block h-3.5 w-px bg-white/15" aria-hidden="true" />
+              <a
+                href={buildWhatsAppUrl(
+                  DEVELOPER_PHONE_RAW,
+                  `Hi ${DEVELOPER_NAME}, I saw your contact on the ${settings.shopName} website.`
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.04] border border-white/10 hover:border-[#d4b263]/55 hover:bg-[#d4b263]/10 text-neutral-200 hover:text-[#ebd08a] transition-colors whitespace-nowrap"
+              >
+                <WhatsAppIcon className="w-3 h-3 text-[#d4b263] shrink-0" />
+                <span className="font-mono text-[11px] tracking-wide tabular-nums">
+                  {DEVELOPER_PHONE_DISPLAY}
+                </span>
+              </a>
+            </div>
           </div>
         </div>
       </footer>

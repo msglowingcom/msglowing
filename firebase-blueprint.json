@@ -469,12 +469,23 @@
           "type": "string",
           "maxLength": 250
         },
+        "tiktokUrl": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "tiktokVideos": {
+          "type": "array",
+          "description": "Up to 6 curated TikTok video URLs for storefront showcase."
+        },
         "deliveryNote": {
           "type": "string",
           "maxLength": 160
         },
         "defaultDeliveryFee": {
           "type": "number"
+        },
+        "showColorsAsCards": {
+          "type": "boolean"
         },
         "updatedAt": {
           "type": "string",

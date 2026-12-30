@@ -3,7 +3,7 @@ import { Smartphone, X, Share, MoreVertical, Download } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
-  variant?: 'header' | 'sidebar' | 'card';
+  variant?: 'header' | 'sidebar' | 'card' | 'footer';
   label?: string;
 }
 
@@ -27,9 +27,11 @@ export function PWAInstallButton({
   const buttonClass =
     variant === 'sidebar'
       ? 'w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-amber-300 hover:text-amber-200 hover:bg-neutral-800 rounded-lg cursor-pointer'
-      : variant === 'card'
-        ? 'inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-neutral-900 text-white text-xs font-medium rounded-lg hover:bg-neutral-800 cursor-pointer whitespace-nowrap'
-        : 'inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 border border-neutral-300 bg-white text-neutral-800 text-xs font-medium rounded-lg hover:bg-neutral-50 cursor-pointer whitespace-nowrap shrink-0';
+      : variant === 'footer'
+        ? 'inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white/[0.05] text-neutral-100 border border-[#d4b263]/35 text-xs font-medium tracking-wide rounded-lg hover:bg-[#d4b263]/15 hover:border-[#d4b263]/70 hover:text-white transition-colors cursor-pointer whitespace-nowrap'
+        : variant === 'card'
+          ? 'inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-neutral-900 text-white text-xs font-medium rounded-lg hover:bg-neutral-800 cursor-pointer whitespace-nowrap'
+          : 'inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 border border-neutral-300 bg-white text-neutral-800 text-xs font-medium rounded-lg hover:bg-neutral-50 cursor-pointer whitespace-nowrap shrink-0';
 
   return (
     <>

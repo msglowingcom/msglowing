@@ -673,7 +673,7 @@ export function OrderFormModal({
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-neutral-600 mb-1">District</label>
                 <select
@@ -697,16 +697,6 @@ export function OrderFormModal({
                   district={district}
                   value={city}
                   onChange={setCity}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-neutral-600 mb-1">Postal Code</label>
-                <input
-                  type="text"
-                  value={postalCode}
-                  onChange={(e) => setPostalCode(e.target.value)}
-                  placeholder="Optional"
-                  className="w-full px-3 py-2.5 text-sm tabular-nums border border-neutral-300 rounded-lg focus:outline-none focus:border-neutral-900"
                 />
               </div>
             </div>
