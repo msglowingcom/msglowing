@@ -162,6 +162,8 @@ export function OrderDetailPanel({
     onNotify(`Assigned waybill ${fallback.waybill}.`, 'info');
   }
   const netProfit = order.subtotal - order.totalCost;
+  const combinedCourierCharge =
+    Math.max(0, Number(order.courierCharge) || 0) + Math.max(0, Number(order.extraCharge) || 0);
   const templateVars = {
     name: order.receiverName,
     order_number: order.orderNumber,
@@ -187,6 +189,7 @@ export function OrderDetailPanel({
     setBusy(true);
     try {
       const assignedWb = quickWaybill.trim();
+      const keepExistingFee = order.source === 'customer' && order.courierCharge > 0;
       await approveCustomerOrder(order, {
         waybillId: assignedWb,
         courier: quickCourier.trim() || opsSettings.defaultCourier || '',
@@ -194,7 +197,9 @@ export function OrderDetailPanel({
           order.courierCharge > 0
             ? order.courierCharge
             : opsSettings.defaultCourierCharge || 0,
-        extraCharge: opsSettings.defaultExtraCharge || 0,
+        extraCharge: keepExistingFee
+          ? Math.max(0, Number(order.extraCharge) || 0)
+          : opsSettings.defaultExtraCharge || 0,
         costsByProduct: productCosts,
         isAdmin,
       });
@@ -219,6 +224,7 @@ export function OrderDetailPanel({
     }
     setBusy(true);
     try {
+      const keepExistingFee = order.source === 'customer' && order.courierCharge > 0;
       await batchAssignWaybillAndReady(
         [
           {
@@ -229,7 +235,9 @@ export function OrderDetailPanel({
               order.courierCharge > 0
                 ? order.courierCharge
                 : opsSettings.defaultCourierCharge || 0,
-            extraCharge: opsSettings.defaultExtraCharge || 0,
+            extraCharge: keepExistingFee
+              ? Math.max(0, Number(order.extraCharge) || 0)
+              : opsSettings.defaultExtraCharge || 0,
           },
         ],
         productCosts,
@@ -620,16 +628,17 @@ export function OrderDetailPanel({
               <span>Actual Value (Subtotal)</span>
               <span>{formatRs(order.subtotal)}</span>
             </div>
-            <div className="flex justify-between text-neutral-600">
-              <span>Courier Charge</span>
-              <span>{formatRs(order.courierCharge)}</span>
+            <div className="flex justify-between gap-3 text-neutral-600">
+              <span>
+                Courier Charge
+                {order.extraCharge > 0 && (
+                  <span className="text-[11px] text-neutral-400 ml-1.5">
+                    ({formatRs(order.courierCharge)} + {formatRs(order.extraCharge)})
+                  </span>
+                )}
+              </span>
+              <span>{formatRs(combinedCourierCharge)}</span>
             </div>
-            {order.extraCharge > 0 && (
-              <div className="flex justify-between text-neutral-600">
-                <span>Extra Charge</span>
-                <span>{formatRs(order.extraCharge)}</span>
-              </div>
-            )}
             <div className="flex justify-between font-semibold text-neutral-900 pt-2 border-t border-neutral-200">
               <span>Total COD</span>
               <span>{formatRs(order.codAmount)}</span>

@@ -231,16 +231,27 @@ export function BatchWaybillModal({
     setSubmitting(true);
     try {
       await batchAssignWaybillAndReady(
-        orders.map((order) => ({
-          order,
-          waybillId: (waybillMap[order.id] || '').trim(),
-          courier: courier.trim() || order.courier || '',
-          courierCharge:
-            courierCharge > 0
-              ? courierCharge
-              : order.courierCharge || opsSettings.defaultCourierCharge || 0,
-          extraCharge: extraCharge,
-        })),
+        orders.map((order) => {
+          const usingDefaults =
+            courierCharge === (opsSettings.defaultCourierCharge || couriers[0]?.charge || 0) &&
+            extraCharge === (opsSettings.defaultExtraCharge || 0);
+          const keepExistingCustomerFee =
+            usingDefaults &&
+            order.source === 'customer' &&
+            order.courierCharge > 0 &&
+            (order.extraCharge || 0) === 0;
+          return {
+            order,
+            waybillId: (waybillMap[order.id] || '').trim(),
+            courier: courier.trim() || order.courier || '',
+            courierCharge: keepExistingCustomerFee
+              ? order.courierCharge
+              : courierCharge > 0
+                ? courierCharge
+                : order.courierCharge || opsSettings.defaultCourierCharge || 0,
+            extraCharge: keepExistingCustomerFee ? 0 : extraCharge,
+          };
+        }),
         productCosts,
         isAdmin
       );

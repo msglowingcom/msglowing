@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Trash2, Plus, Download, Upload, MessageCircle, Pencil, Check, X, AlertTriangle, RefreshCw, Search, CreditCard } from 'lucide-react';
+import { Trash2, Plus, Download, Upload, MessageCircle, Pencil, Check, X, AlertTriangle, RefreshCw, Search, CreditCard, Lock } from 'lucide-react';
 import {
   ActivityLog,
   BillingSettings,
@@ -236,6 +236,17 @@ export function SettingsAndTeamView({
   const [markingPaid, setMarkingPaid] = useState(false);
   const [newTiktokVideo, setNewTiktokVideo] = useState('');
 
+  // Auto-calculate Storefront Delivery Fee = Default Courier (Koombiyo) charge + Default Extra Charge
+  const matchedDefaultCourier = couriers.find(
+    (c) => c.name.trim().toLowerCase() === (ops.defaultCourier || '').trim().toLowerCase()
+  );
+  const activeBaseCourierCharge = Math.max(
+    0,
+    Number(matchedDefaultCourier ? matchedDefaultCourier.charge : ops.defaultCourierCharge) || 0
+  );
+  const activeExtraCharge = Math.max(0, Number(ops.defaultExtraCharge) || 0);
+  const autoDefaultDeliveryFee = activeBaseCourierCharge + activeExtraCharge;
+
   // Clear test/dummy data state (Admin only)
   const [clearOrders, setClearOrders] = useState(true);
   const [clearCustomers, setClearCustomers] = useState(true);
@@ -340,7 +351,27 @@ export function SettingsAndTeamView({
     try {
       if (editingCourierId) {
         await updateCourier(editingCourierId, courierName, courierPhone, courierCharge);
-        onNotify(`Courier "${courierName}" updated.`, 'success');
+        const matchesDefault =
+          (opsSettings.defaultCourier || '').trim().toLowerCase() ===
+          courierName.trim().toLowerCase();
+        if (matchesDefault) {
+          const cleanCharge = Math.max(0, Number(courierCharge) || 0);
+          const nextCombinedFee = cleanCharge + Math.max(0, Number(opsSettings.defaultExtraCharge) || 0);
+          await saveOperationsSettings(
+            { ...opsSettings, defaultCourier: courierName.trim(), defaultCourierCharge: cleanCharge },
+            nextOrderNumber
+          );
+          await saveStorefrontSettings({
+            ...storefrontSettings,
+            defaultDeliveryFee: nextCombinedFee,
+          });
+          onNotify(
+            `Courier "${courierName}" updated · Storefront delivery fee auto-updated to ${formatRs(nextCombinedFee)}.`,
+            'success'
+          );
+        } else {
+          onNotify(`Courier "${courierName}" updated.`, 'success');
+        }
       } else {
         await addCourier(courierName, courierPhone, courierCharge);
         onNotify('Courier added.', 'success');
@@ -374,11 +405,14 @@ export function SettingsAndTeamView({
     e.preventDefault();
     setSaving(true);
     try {
-      await saveStorefrontSettings(sf);
-      await saveOperationsSettings(ops, nextNum);
+      await saveStorefrontSettings({ ...sf, defaultDeliveryFee: autoDefaultDeliveryFee });
+      await saveOperationsSettings({ ...ops, defaultCourierCharge: activeBaseCourierCharge }, nextNum);
       await saveBillingSettings(billing);
       await onRefresh();
-      onNotify('Settings saved.', 'success');
+      onNotify(
+        `Settings saved · Storefront delivery fee set to ${formatRs(autoDefaultDeliveryFee)}.`,
+        'success'
+      );
     } catch (error) {
       onNotify(extractFriendlyErrorMessage(error), 'error');
     } finally {
@@ -1267,15 +1301,21 @@ export function SettingsAndTeamView({
             </div>
             <div>
               <label className="block text-xs font-medium text-neutral-600 mb-1">
-                Default Storefront Delivery Fee (Rs)
+                Default Storefront Delivery Fee (Rs · Auto)
               </label>
-              <input
-                type="number"
-                min={0}
-                value={sf.defaultDeliveryFee}
-                onChange={(e) => setSf({ ...sf, defaultDeliveryFee: Number(e.target.value) || 0 })}
-                className="w-full px-3 py-2 text-sm tabular-nums border border-neutral-300 rounded-lg"
-              />
+              <div
+                aria-readonly="true"
+                className="w-full px-3 py-2 text-sm tabular-nums bg-neutral-100 border border-neutral-200 rounded-lg text-neutral-900 flex items-center justify-between gap-2 select-none"
+              >
+                <span className="font-semibold">{formatRs(autoDefaultDeliveryFee)}</span>
+                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-neutral-500">
+                  <Lock className="w-3 h-3" />
+                  <span>Auto</span>
+                </span>
+              </div>
+              <p className="text-[11px] text-neutral-500 mt-1 tabular-nums">
+                {ops.defaultCourier || 'Courier'} {formatRs(activeBaseCourierCharge)} + Extra {formatRs(activeExtraCharge)} = {formatRs(autoDefaultDeliveryFee)}
+              </p>
             </div>
             <div>
               <label className="block text-xs font-medium text-neutral-600 mb-1">
@@ -1524,6 +1564,9 @@ export function SettingsAndTeamView({
                 onChange={(e) => setOps({ ...ops, defaultExtraCharge: Number(e.target.value) || 0 })}
                 className="w-full px-3 py-2 text-sm tabular-nums border border-neutral-300 rounded-lg"
               />
+              <p className="text-[11px] text-neutral-500 mt-1 tabular-nums">
+                Total delivery: {formatRs(autoDefaultDeliveryFee)}
+              </p>
             </div>
           </div>
         </div>

@@ -1043,6 +1043,12 @@ export function OrderFormModal({
                   <p className="font-semibold text-neutral-900">{formatRs(subtotal)}</p>
                 </div>
                 <div>
+                  <p className="text-xs text-neutral-500">Courier Charge</p>
+                  <p className="font-semibold text-neutral-900">
+                    {formatRs(Math.max(0, Number(courierCharge) || 0) + Math.max(0, Number(extraCharge) || 0))}
+                  </p>
+                </div>
+                <div>
                   <p className="text-xs text-neutral-500">Total COD</p>
                   <p className="font-semibold text-neutral-900">{formatRs(codAmount)}</p>
                 </div>
