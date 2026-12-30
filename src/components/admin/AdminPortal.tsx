@@ -81,6 +81,10 @@ import {
   isWaybillRangeCovered,
   resolveKoombiyoProxyUrl,
 } from '../../lib/koombiyoService';
+import {
+  KOOMBIYO_AUTO_SYNC_INTERVAL_MS,
+  runKoombiyoAutoSync,
+} from '../../lib/koombiyoAutoSync';
 import { extractFriendlyErrorMessage, handleFirestoreError, OperationType } from '../../lib/firestoreErrors';
 import {
   buildWhatsAppUrl,
@@ -187,6 +191,10 @@ export function AdminPortal({
 
   const seenOrderIdsRef = useRef<Set<string> | null>(null);
   const koombiyoAutoRangeRef = useRef(false);
+  const ordersRef = useRef<Order[]>([]);
+  const opsSettingsRef = useRef<OperationsSettings>(DEFAULT_OPERATIONS_SETTINGS);
+  const koombiyoStatusSyncInFlightRef = useRef(false);
+  const koombiyoInitialSyncDoneRef = useRef(false);
 
   const isAdmin = role === 'admin';
   const isAuthorized = role === 'admin' || role === 'staff';
@@ -354,6 +362,78 @@ export function AdminPortal({
     return unsub;
   }, [authReady, isAuthorized, onNotify]);
 
+  // Keep fresh refs for background Koombiyo status sync without resetting intervals
+  useEffect(() => {
+    ordersRef.current = orders;
+  }, [orders]);
+
+  useEffect(() => {
+    opsSettingsRef.current = opsSettings;
+  }, [opsSettings]);
+
+  // Automatic background Koombiyo delivery status & COD settlement sync (no manual button needed)
+  useEffect(() => {
+    if (!authReady || !isAuthorized) {
+      koombiyoInitialSyncDoneRef.current = false;
+      return;
+    }
+
+    const triggerSync = async () => {
+      if (koombiyoStatusSyncInFlightRef.current) return;
+      const currentOps = opsSettingsRef.current;
+      const currentOrders = ordersRef.current;
+      if (!isKoombiyoConfigured(currentOps) || currentOrders.length === 0) return;
+
+      koombiyoStatusSyncInFlightRef.current = true;
+      try {
+        const result = await runKoombiyoAutoSync(currentOrders, currentOps);
+        if (result.updatedOrders > 0) {
+          const parts: string[] = [];
+          if (result.deliveredCount > 0) parts.push(`${result.deliveredCount} delivered`);
+          if (result.returnedCount > 0) parts.push(`${result.returnedCount} returned`);
+          if (result.dispatchedCount > 0) parts.push(`${result.dispatchedCount} dispatched`);
+          if (result.codSettledCount > 0) parts.push(`${result.codSettledCount} COD received`);
+          onNotify(
+            `Koombiyo auto-update: ${parts.join(', ') || `${result.updatedOrders} order(s) updated`}.`,
+            'info'
+          );
+        }
+      } catch {
+        // Silent background sync — never interrupt workflow
+      } finally {
+        koombiyoStatusSyncInFlightRef.current = false;
+      }
+    };
+
+    // Run once automatically when orders & Koombiyo settings are first ready
+    if (
+      !koombiyoInitialSyncDoneRef.current &&
+      isKoombiyoConfigured(opsSettings) &&
+      orders.length > 0
+    ) {
+      koombiyoInitialSyncDoneRef.current = true;
+      void triggerSync();
+    }
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void triggerSync();
+      }
+    }, KOOMBIYO_AUTO_SYNC_INTERVAL_MS);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void triggerSync();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [authReady, isAuthorized, opsSettings, orders.length, onNotify]);
+
   const activeOrder = useMemo(
     () => orders.find((o) => o.id === activeOrderId) || null,
     [orders, activeOrderId]
@@ -373,6 +453,8 @@ export function AdminPortal({
     const completed = orders.filter((o) => o.status === 'completed');
     const completedCod = completed.reduce((s, o) => s + (o.codAmount || 0), 0);
     const completedProfit = completed.reduce((s, o) => s + ((o.subtotal || 0) - (o.totalCost || 0)), 0);
+    const returned = orders.filter((o) => o.status === 'returned');
+    const cancelled = orders.filter((o) => o.status === 'cancelled');
     const lowStockProducts = products.filter((p) => p.stock <= p.lowStockThreshold);
 
     return {
@@ -382,6 +464,8 @@ export function AdminPortal({
       readyCount: ready.length,
       dispatchedCount: dispatched.length,
       completedCount: completed.length,
+      returnedCount: returned.length,
+      cancelledCount: cancelled.length,
       completedCod,
       completedProfit,
       lowStockProducts,
@@ -1725,27 +1809,40 @@ export function AdminPortal({
                 <div className="flex items-center gap-1 p-1 bg-neutral-100 rounded-lg overflow-x-auto">
                   {(
                     [
-                      ['all', 'All'],
-                      ['customer_order', 'New'],
-                      ['pending', 'Pending'],
-                      ['ready', 'Ready'],
-                      ['dispatched', 'Dispatched'],
-                      ['completed', 'Completed'],
-                      ['returned', 'Returned'],
-                      ['cancelled', 'Cancelled'],
-                    ] as Array<['all' | OrderStatus, string]>
-                  ).map(([key, label]) => (
+                      ['all', 'All', orders.length],
+                      ['customer_order', 'New', metrics.newOrders.length],
+                      ['pending', 'Pending', metrics.pendingCount],
+                      ['ready', 'Ready', metrics.readyCount],
+                      ['dispatched', 'Dispatched', metrics.dispatchedCount],
+                      ['completed', 'Completed', metrics.completedCount],
+                      ['returned', 'Returned', metrics.returnedCount],
+                      ['cancelled', 'Cancelled', metrics.cancelledCount],
+                    ] as Array<['all' | OrderStatus, string, number]>
+                  ).map(([key, label, count]) => (
                     <button
                       key={key}
                       type="button"
                       onClick={() => setStatusFilter(key)}
-                      className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5 ${
                         statusFilter === key
                           ? 'bg-white text-neutral-900 shadow-sm'
                           : 'text-neutral-600 hover:text-neutral-900'
                       }`}
                     >
-                      {label}
+                      <span>{label}</span>
+                      {count > 0 && (
+                        <span
+                          className={`text-[10px] font-semibold tabular-nums ${
+                            key === 'returned'
+                              ? 'text-rose-600'
+                              : key === 'completed'
+                                ? 'text-emerald-700'
+                                : 'text-neutral-400'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      )}
                     </button>
                   ))}
                 </div>
